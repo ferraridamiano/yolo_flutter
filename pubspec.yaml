@@ -1,5 +1,5 @@
 name: yolo_flutter
-description: A flutter project that uses flutter_litert and NMS to show YOLOv8 output
+description: A flutter project that uses flutter_litert and NMS to show LibreYOLO9t output
 version: 0.5.0+5
 
 environment:
@@ -36,4 +36,4 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/models/yolov11n.tflite
+    - assets/models/LibreYOLO9t.tflite

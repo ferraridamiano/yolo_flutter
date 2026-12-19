@@ -25,19 +25,19 @@ jobs:
     - name: Setup Python
       uses: actions/setup-python@v7
       with:
-        python-version: '3.12'
+        python-version: '3.14'
     
-    - name: Install yolov11 and export the model
+    - name: Install LibreYOLO and export the model
       run: |
-        pip install ultralytics tensorflow-cpu
-        yolo export model=yolo11n.pt format=tflite
-        mv yolo11n_saved_model/yolo11n_float32.tflite assets/models/yolov11n.tflite
+        pip install "libreyolo[tflite]"
+        libreyolo export --model yolo9-t --format tflite
+        mv weights/LibreYOLO9t.tflite assets/models/LibreYOLO9t.tflite
 
     - name: Upload artifact
       uses: actions/upload-artifact@v7
       with:
         name: tflite-model
-        path: assets/models/yolov11n.tflite
+        path: assets/models/LibreYOLO9t.tflite
 
   build_deploy:
     name: Build & deploy for Android and Linux

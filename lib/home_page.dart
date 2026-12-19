@@ -22,7 +22,7 @@ class _HomePageState extends State<HomePage> {
   static const double maxImageWidgetHeight = 400;
 
   final YoloModel model = YoloModel(
-    'assets/models/yolov11n.tflite',
+    'assets/models/LibreYOLO9t.tflite',
     inModelWidth,
     inModelHeight,
     numClasses,
@@ -87,8 +87,9 @@ class _HomePageState extends State<HomePage> {
         children: [
           InkWell(
             onTap: () async {
-              final XFile? newImageFile =
-                  await picker.pickImage(source: ImageSource.gallery);
+              final XFile? newImageFile = await picker.pickImage(
+                source: ImageSource.gallery,
+              );
               if (newImageFile != null) {
                 setState(() {
                   imageFile = File(newImageFile.path);
@@ -110,10 +111,7 @@ class _HomePageState extends State<HomePage> {
                       Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
-                            Icons.file_open_outlined,
-                            size: 80,
-                          ),
+                          const Icon(Icons.file_open_outlined, size: 80),
                           Text(
                             'Pick an image',
                             style: Theme.of(context).textTheme.headlineMedium,
@@ -140,10 +138,9 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(width: 8),
                 Text(
                   '${(confidenceThreshold * 100).toStringAsFixed(0)}%',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyLarge
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -178,10 +175,9 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(width: 8),
                 Text(
                   '${(iouThreshold * 100).toStringAsFixed(0)}%',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyLarge
-                      ?.copyWith(fontWeight: FontWeight.bold),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ],
             ),

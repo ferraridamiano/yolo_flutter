@@ -1,6 +1,10 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+/// Non-maximum suppression on raw model output.
+///
+/// The first four rows of [rawOutput] are box coordinates in xyxy format
+/// (x1, y1, x2, y2); the remaining rows are the class scores.
 (List<int>, List<List<double>>, List<double>) nms(
   List<List<double>> rawOutput, {
   double confidenceThreshold = 0.7,
@@ -13,10 +17,10 @@ import 'dart:typed_data';
 
   final int numPredictions = rawOutput[0].length;
   final int numClasses = rawOutput.length - 4;
-  final List<double> rowX = rawOutput[0];
-  final List<double> rowY = rawOutput[1];
-  final List<double> rowW = rawOutput[2];
-  final List<double> rowH = rawOutput[3];
+  final List<double> rowX1 = rawOutput[0];
+  final List<double> rowY1 = rawOutput[1];
+  final List<double> rowX2 = rawOutput[2];
+  final List<double> rowY2 = rawOutput[3];
 
   // Scan one class row at a time (contiguous memory) instead of walking all
   // class rows for each anchor. This produces the same argmax per anchor.
@@ -33,15 +37,15 @@ import 'dart:typed_data';
     }
   }
 
+  final List<int> candidateIndices = [];
   final List<int> candidateClasses = [];
   final List<double> candidateScores = [];
-  final List<List<double>> candidateBoxes = [];
   for (int i = 0; i < numPredictions; i++) {
     final double bestScore = bestScores[i];
     if (bestScore > confidenceThreshold) {
+      candidateIndices.add(i);
       candidateClasses.add(bestClasses[i]);
       candidateScores.add(bestScore);
-      candidateBoxes.add([rowX[i], rowY[i], rowW[i], rowH[i]]);
     }
   }
 
@@ -61,16 +65,12 @@ import 'dart:typed_data';
     return cmp != 0 ? cmp : a.compareTo(b);
   });
 
-  // Convert boxes to XYXY and compute areas once before suppression.
-  final List<List<double>> xyxyBoxes = List<List<double>>.generate(
-    numCandidates,
-    (i) => xywh2xyxy(candidateBoxes[i]),
-    growable: false,
-  );
-  final List<double> areas = List<double>.generate(numCandidates, (i) {
-    final box = xyxyBoxes[i];
-    return (box[2] - box[0]) * (box[3] - box[1]);
-  }, growable: false);
+  // Compute box areas once before suppression. Boxes are already in xyxy.
+  final Float64List areas = Float64List(numCandidates);
+  for (int c = 0; c < numCandidates; c++) {
+    final int i = candidateIndices[c];
+    areas[c] = (rowX2[i] - rowX1[i]) * (rowY2[i] - rowY1[i]);
+  }
   final List<bool> suppressed = List<bool>.filled(
     numCandidates,
     false,
@@ -84,16 +84,16 @@ import 'dart:typed_data';
   for (int m = 0; m < numCandidates; m++) {
     if (suppressed[m]) continue;
     final int i = order[m];
-    final List<double> boxI = xyxyBoxes[i];
-    final double x1i = boxI[0];
-    final double y1i = boxI[1];
-    final double x2i = boxI[2];
-    final double y2i = boxI[3];
+    final int indexI = candidateIndices[i];
+    final double x1i = rowX1[indexI];
+    final double y1i = rowY1[indexI];
+    final double x2i = rowX2[indexI];
+    final double y2i = rowY2[indexI];
     final double areaI = areas[i];
     final int classI = candidateClasses[i];
 
     finalClasses.add(classI);
-    finalBboxes.add(candidateBoxes[i]);
+    finalBboxes.add([x1i, y1i, x2i, y2i]);
     finalScores.add(candidateScores[i]);
 
     for (int n = m + 1; n < numCandidates; n++) {
@@ -101,11 +101,15 @@ import 'dart:typed_data';
       final int j = order[n];
       if (!agnostic && classI != candidateClasses[j]) continue;
 
-      final List<double> boxJ = xyxyBoxes[j];
-      final double xLeft = x1i > boxJ[0] ? x1i : boxJ[0];
-      final double yTop = y1i > boxJ[1] ? y1i : boxJ[1];
-      final double xRight = x2i < boxJ[2] ? x2i : boxJ[2];
-      final double yBottom = y2i < boxJ[3] ? y2i : boxJ[3];
+      final int indexJ = candidateIndices[j];
+      final double x1j = rowX1[indexJ];
+      final double y1j = rowY1[indexJ];
+      final double x2j = rowX2[indexJ];
+      final double y2j = rowY2[indexJ];
+      final double xLeft = x1i > x1j ? x1i : x1j;
+      final double yTop = y1i > y1j ? y1i : y1j;
+      final double xRight = x2i < x2j ? x2i : x2j;
+      final double yBottom = y2i < y2j ? y2i : y2j;
       final double width = xRight - xLeft;
       final double height = yBottom - yTop;
       if (width <= 0 || height <= 0) continue;
@@ -118,17 +122,6 @@ import 'dart:typed_data';
   }
 
   return (finalClasses, finalBboxes, finalScores);
-}
-
-List<double> xywh2xyxy(List<double> bbox) {
-  double halfWidth = bbox[2] / 2;
-  double halfHeight = bbox[3] / 2;
-  return [
-    bbox[0] - halfWidth,
-    bbox[1] - halfHeight,
-    bbox[0] + halfWidth,
-    bbox[1] + halfHeight,
-  ];
 }
 
 /// Computes the intersection over union between two bounding boxes encoded with
