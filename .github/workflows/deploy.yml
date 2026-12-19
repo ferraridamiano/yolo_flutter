@@ -70,7 +70,7 @@ jobs:
       run: flutter config --enable-native-assets
 
     - name: Build Android
-      run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=/tmp
+      run: flutter pub get && flutter build apk --release --split-per-abi --obfuscate --split-debug-info=/tmp
 
     - name: Build Linux
       run: |
