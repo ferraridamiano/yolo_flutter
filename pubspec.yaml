@@ -1,6 +1,6 @@
 name: yolo_flutter
 description: A flutter project that uses flutter_litert and NMS to show LibreYOLO9t output
-version: 0.5.0+5
+version: 0.6.0+6
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
