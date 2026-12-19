@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 (List<int>, List<List<double>>, List<double>) nms(
   List<List<double>> rawOutput, {
@@ -6,77 +7,116 @@ import 'dart:math';
   double iouThreshold = 0.4,
   bool agnostic = false,
 }) {
-  List<int> bestClasses = [];
-  List<double> bestScores = [];
+  if (rawOutput.length <= 4 || rawOutput[0].isEmpty) {
+    return (<int>[], <List<double>>[], <double>[]);
+  }
 
-  List<int> boxesToSave = [];
+  final int numPredictions = rawOutput[0].length;
+  final int numClasses = rawOutput.length - 4;
+  final List<double> rowX = rawOutput[0];
+  final List<double> rowY = rawOutput[1];
+  final List<double> rowW = rawOutput[2];
+  final List<double> rowH = rawOutput[3];
 
-  // Take the argmax to the determine the best classes and scores
-  for (int i = 0; i < 8400; i++) {
-    double bestScore = 0;
-    int bestCls = -1;
-    for (int j = 4; j < 84; j++) {
-      double clsScore = rawOutput[j][i];
-      if (clsScore > bestScore) {
-        bestScore = clsScore;
-        bestCls = j - 4;
+  // Scan one class row at a time (contiguous memory) instead of walking all
+  // class rows for each anchor. This produces the same argmax per anchor.
+  final Float64List bestScores = Float64List(numPredictions);
+  final Int32List bestClasses = Int32List(numPredictions);
+  for (int c = 0; c < numClasses; c++) {
+    final List<double> classScores = rawOutput[c + 4];
+    for (int i = 0; i < numPredictions; i++) {
+      final double score = classScores[i];
+      if (score > bestScores[i]) {
+        bestScores[i] = score;
+        bestClasses[i] = c;
       }
     }
+  }
+
+  final List<int> candidateClasses = [];
+  final List<double> candidateScores = [];
+  final List<List<double>> candidateBoxes = [];
+  for (int i = 0; i < numPredictions; i++) {
+    final double bestScore = bestScores[i];
     if (bestScore > confidenceThreshold) {
-      bestClasses.add(bestCls);
-      bestScores.add(bestScore);
-      boxesToSave.add(i);
+      candidateClasses.add(bestClasses[i]);
+      candidateScores.add(bestScore);
+      candidateBoxes.add([rowX[i], rowY[i], rowW[i], rowH[i]]);
     }
   }
 
-  // Get rid of boxes below confidence threshold
-  List<List<double>> candidateBoxes = [];
-  for (var index in boxesToSave) {
-    List<double> savedBox = [];
-    for (int i = 0; i < 4; i++) {
-      savedBox.add(rawOutput[i][index]);
-    }
-    candidateBoxes.add(savedBox);
+  final int numCandidates = candidateScores.length;
+  if (numCandidates == 0) {
+    return (<int>[], <List<double>>[], <double>[]);
   }
 
-  var sortedBestScores = List.from(bestScores);
-  sortedBestScores.sort((a, b) => -a.compareTo(b));
-  List<int> argSortList =
-      sortedBestScores.map((e) => bestScores.indexOf(e)).toList();
+  // Sort candidate indices by descending score, preserving index order on ties.
+  final List<int> order = List<int>.generate(
+    numCandidates,
+    (i) => i,
+    growable: false,
+  );
+  order.sort((a, b) {
+    final cmp = candidateScores[b].compareTo(candidateScores[a]);
+    return cmp != 0 ? cmp : a.compareTo(b);
+  });
 
-  List<int> sortedBestClasses = [];
-  List<List<double>> sortedCandidateBoxes = [];
-  for (var index in argSortList) {
-    sortedBestClasses.add(bestClasses[index]);
-    sortedCandidateBoxes.add(candidateBoxes[index]);
+  // Convert boxes to XYXY and compute areas once before suppression.
+  final List<List<double>> xyxyBoxes = List<List<double>>.generate(
+    numCandidates,
+    (i) => xywh2xyxy(candidateBoxes[i]),
+    growable: false,
+  );
+  final List<double> areas = List<double>.generate(numCandidates, (i) {
+    final box = xyxyBoxes[i];
+    return (box[2] - box[0]) * (box[3] - box[1]);
+  }, growable: false);
+  final List<bool> suppressed = List<bool>.filled(
+    numCandidates,
+    false,
+    growable: false,
+  );
+
+  final List<int> finalClasses = [];
+  final List<List<double>> finalBboxes = [];
+  final List<double> finalScores = [];
+
+  for (int m = 0; m < numCandidates; m++) {
+    if (suppressed[m]) continue;
+    final int i = order[m];
+    final List<double> boxI = xyxyBoxes[i];
+    final double x1i = boxI[0];
+    final double y1i = boxI[1];
+    final double x2i = boxI[2];
+    final double y2i = boxI[3];
+    final double areaI = areas[i];
+    final int classI = candidateClasses[i];
+
+    finalClasses.add(classI);
+    finalBboxes.add(candidateBoxes[i]);
+    finalScores.add(candidateScores[i]);
+
+    for (int n = m + 1; n < numCandidates; n++) {
+      if (suppressed[n]) continue;
+      final int j = order[n];
+      if (!agnostic && classI != candidateClasses[j]) continue;
+
+      final List<double> boxJ = xyxyBoxes[j];
+      final double xLeft = x1i > boxJ[0] ? x1i : boxJ[0];
+      final double yTop = y1i > boxJ[1] ? y1i : boxJ[1];
+      final double xRight = x2i < boxJ[2] ? x2i : boxJ[2];
+      final double yBottom = y2i < boxJ[3] ? y2i : boxJ[3];
+      final double width = xRight - xLeft;
+      final double height = yBottom - yTop;
+      if (width <= 0 || height <= 0) continue;
+
+      final double intersectionArea = width * height;
+      final double iou =
+          intersectionArea / (areaI + areas[j] - intersectionArea);
+      if (iou > iouThreshold) suppressed[n] = true;
+    }
   }
 
-  List<List<double>> finalBboxes = [];
-  List<double> finalScores = [];
-  List<int> finalClasses = [];
-
-  while (sortedCandidateBoxes.isNotEmpty) {
-    var bbox1xywh = sortedCandidateBoxes.removeAt(0);
-    finalBboxes.add(bbox1xywh);
-    var bbox1xyxy = xywh2xyxy(bbox1xywh);
-    finalScores.add(sortedBestScores.removeAt(0));
-    var class1 = sortedBestClasses.removeAt(0);
-    finalClasses.add(class1);
-
-    List<int> indexesToRemove = [];
-    for (int i = 0; i < sortedCandidateBoxes.length; i++) {
-      if ((agnostic || class1 == sortedBestClasses[i]) &&
-          computeIou(bbox1xyxy, xywh2xyxy(sortedCandidateBoxes[i])) >
-              iouThreshold) {
-        indexesToRemove.add(i);
-      }
-    }
-    for (var index in indexesToRemove.reversed) {
-      sortedCandidateBoxes.removeAt(index);
-      sortedBestClasses.removeAt(index);
-      sortedBestScores.removeAt(index);
-    }
-  }
   return (finalClasses, finalBboxes, finalScores);
 }
 
