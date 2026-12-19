@@ -1,9 +1,9 @@
 # yolo_flutter
 
-An example project using the official [`tflite_flutter`](https://pub.dev/packages/tflite_flutter)
-package from the Tensorflow team to run YOLO (a fast object detection model).
-This example is complete: it embeds the non-max suppression algorithm I wrote in
-Dart.
+An example project using the official [`flutter_litert`](https://pub.dev/packages/flutter_litert)
+package from Google to run YOLO (a fast object detection model) with LiteRT
+(formerly TensorFlow Lite). This example is complete: it embeds the non-max
+suppression algorithm I wrote in Dart.
 
 <div align="center">
     <img src='images/image_1.jpg' width='200'>
@@ -11,16 +11,18 @@ Dart.
 </div>
 
 ## Supported platforms
-Platform support depends on the [`tflite_flutter`](https://pub.dev/packages/tflite_flutter)
-package. Theoretically the app could be compiled for Android, iOS, Linux,
-Windows and MacOS. I have only tested it on Android and Linux. Please submit a
-PR if the implementation on the other OSs is broken.
+This project currently contains Android and Linux runners, which are the
+platforms I have tested. `flutter_litert` bundles the required native LiteRT
+libraries automatically, so no manual native library installation is needed.
+Support for other platforms depends on adding the corresponding Flutter
+runners and the app's native dependencies (such as OpenCV).
 
 ## How to compile it
 - [Install flutter](https://docs.flutter.dev/get-started/install)
 - [Install the ultralytics Python package](https://docs.ultralytics.com/quickstart)
 - Export the yolo model to tflite, e.g. `yolo export model=yolov8n.pt format=tflite`
 - Place the output model in the `assets/models` folder as `yolov8n.tflite`
+- Run `flutter pub get` to fetch dependencies, including the bundled LiteRT runtime
 - Compile the app with `flutter build apk --release`
 
 ## FAQ

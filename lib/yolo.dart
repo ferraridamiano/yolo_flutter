@@ -1,6 +1,6 @@
 import 'package:dartcv4/dartcv.dart' as cv;
 import 'package:flutter/foundation.dart';
-import 'package:tflite_flutter/tflite_flutter.dart';
+import 'package:flutter_litert/flutter_litert.dart' hide nms;
 import 'package:yolo_flutter/nms.dart';
 
 class YoloModel {

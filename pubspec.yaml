@@ -1,18 +1,18 @@
 name: yolo_flutter
-description: A flutter project that uses tflite_flutter and NMS to show YOLOv8 output
+description: A flutter project that uses flutter_litert and NMS to show YOLOv8 output
 version: 0.5.0+5
 
 environment:
-  sdk: '>=3.0.6 <4.0.0'
-  flutter: '>=3.29.0 <4.0.0'
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.38.0 <4.0.0'
 
 dependencies:
+  dartcv4: ^2.3.3
   flutter:
     sdk: flutter
-
-  tflite_flutter: ^0.12.1
-  image_picker: ^1.2.2
-  dartcv4: ^2.2.1+4
+  flutter_litert: ^4.5.0
+  image_picker: ^1.2.4
+  material_ui: ^1.14.0
 
 dev_dependencies:
   flutter_test:
